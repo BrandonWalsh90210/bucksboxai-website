@@ -2,9 +2,12 @@ name: Supabase Keep Alive
 
 on:
   schedule:
-    # 毎週水曜と日曜 午前9時（日本時間）= UTC 0時に実行
-    - cron: '0 0 * * 0,3'
+    # 毎日3回（日本時間 10:17 / 18:17 / 翌2:17）実行
+    - cron: '17 1,9,17 * * *'
   workflow_dispatch:  # 手動実行も可能
+
+permissions:
+  actions: write
 
 jobs:
   ping:
@@ -12,14 +15,20 @@ jobs:
     steps:
       - name: Ping Supabase to prevent pause
         run: |
-          response=$(curl -s -o /dev/null -w "%{http_code}" \
-            "https://ypesemlagxsdixjxvrpb.supabase.co/rest/v1/contact_submissions?select=id&limit=1" \
-            -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-            -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
-          echo "Response code: $response"
-          if [ "$response" -eq 200 ]; then
-            echo "Supabase ping successful"
-          else
-            echo "Supabase ping failed with code: $response"
-            exit 1
-          fi
+          for i in 1 2 3 4 5; do
+            response=$(curl -s -o /dev/null -w "%{http_code}" \
+              "https://ypesemlagxsdixjxvrpb.supabase.co/rest/v1/contact_submissions?select=id&limit=1" \
+              -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
+              -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}")
+            echo "Ping $i response code: $response"
+            if [ "$response" -ne 200 ]; then
+              echo "Supabase ping failed with code: $response"
+              exit 1
+            fi
+            sleep 2
+          done
+
+      - name: Keep this workflow enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable supabase-keepalive.yml --repo ${{ github.repository }}
